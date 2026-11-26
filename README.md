@@ -1,259 +1,329 @@
-# AYUM Store
+Mechanical Hardware Workshop
+A responsive product catalogue and enquiry website for Mechanical
+Hardware Workshop. Customers can browse mechanical and industrial
+components, review available product information, add products to an
+enquiry cart, and contact the workshop through WhatsApp. Customers can
+also submit requirements for custom-manufactured components.
 
-A premium Print-on-Demand (POD) + custom-design storefront for the AYUM brand. Customers browse original streetwear, or upload their own artwork and preview it on a product, then continue their order through WhatsApp — where AYUM confirms price, availability, and delivery before payment and fulfillment through Qikink.
+This is an enquiry-first website. A website enquiry is not a confirmed
+order. Product availability, technical suitability, final pricing, and
+delivery details must be confirmed directly with the workshop.
+Project status
+- Brand: Mechanical Hardware Workshop
+- Repository: mechanical-hardware-workshop
+- Frontend: React, Vite, TypeScript
+- Currency: INR
+- Product catalogue: static data in src/data/products.ts
+- Current demonstration product: Deep Groove Ball Bearing 6205
+- Pricing: quote-based unless a verified price is explicitly provided
+- Ordering: enquiry cart and WhatsApp; no automatic payment is implied
+Do not add unverified product specifications, prices, stock claims,
+certifications, workshop capabilities, or delivery promises.
+Tech stack
+  Layer                        Technology
+  UI framework                 React
+Build tool                   Vite
+Language                     TypeScript
+Routing                      React Router
+Styling                      Tailwind CSS
+Icons                        lucide-react
+Uploads                      Cloudinary signed-upload flow (where configured)
+Unit and integration tests   Vitest and Testing Library
+End-to-end tests             Playwright
+Hosting target               Vercel
 
-This is a V1 build: **no accounts, no database, no online payment.** The "backend" is a static product catalog, a client-side cart, one small serverless function for signed Cloudinary uploads, and WhatsApp as the human order-confirmation channel. See [`../AYUM-IMPLEMENTATION.md`](../AYUM-IMPLEMENTATION.md) for the full specification this project implements, and its §89 for phase-by-phase build notes.
-
----
-
-## Contents
-
-- [Tech stack](#tech-stack)
-- [Getting started](#getting-started)
-- [Scripts](#scripts)
-- [Environment variables](#environment-variables)
-- [Folder structure](#folder-structure)
-- [Assets](#assets)
-- [Routes](#routes)
-- [Design system](#design-system)
-- [How ordering actually works](#how-ordering-actually-works)
-- [Testing](#testing)
-- [Deployment (Vercel)](#deployment-vercel)
-- [Known limitations (by design, for V1)](#known-limitations-by-design-for-v1)
-- [Architecture notes for whoever builds V2](#architecture-notes-for-whoever-builds-v2)
-
----
-
-## Tech stack
-
-| Layer | Choice |
-| --- | --- |
-| Framework | React 19 + Vite 8 + TypeScript |
-| Routing | React Router 7 |
-| Styling | Tailwind CSS v4 (via `@tailwindcss/vite`, CSS `@theme` tokens — no `tailwind.config.js`) |
-| Icons | lucide-react (+ two hand-rolled inline SVGs for Instagram, since lucide ships no brand logos) |
-| Forms/validation | Native React state + a hand-rolled file-signature validator (no form library needed yet) |
-| Image uploads | Cloudinary, via a signed-upload flow through a Vercel serverless function |
-| Error monitoring | Sentry (`@sentry/react`) — installed and wired, but inert unless `VITE_SENTRY_DSN` is set |
-| Unit/integration tests | Vitest + Testing Library |
-| E2E tests | Playwright |
-| Hosting target | Vercel (static build + one serverless function) |
-
-## Getting started
-
-Requires Node 20+.
-
-```bash
+Refer to package.json for the exact installed dependency versions.
+Getting started
+Requires a supported Node.js version compatible with the installed Vite
+version.
 npm install
-cp .env.example .env.local   # fill in what you have — the app runs fine with every value empty
 npm run dev
-```
+The Vite development server normally runs at:
+http://localhost:5173
+Copy .env.example to .env if you need to configure local
+integrations:
+cp .env.example .env
+The site can be developed without setting every optional integration
+variable. Features that depend on WhatsApp contact details or Cloudinary
+credentials require the corresponding configuration.
+Available scripts
+  Command                             Purpose
+  npm run dev                       Start the local development server
 
-The dev server runs at `http://localhost:5173`. Without Cloudinary credentials configured, every page works except the actual custom-design upload network call — file selection, drag-and-drop, and all client-side validation states work regardless; only the final "send it to Cloudinary" step needs real credentials (see [Environment variables](#environment-variables)).
+  npm run build                     Generate the sitemap, typecheck,
+and create the production build
 
-## Scripts
+  npm run preview                   Preview the production build
+locally
 
-| Command | Purpose |
-| --- | --- |
-| `npm run dev` | Start the Vite dev server |
-| `npm run build` | Generate `public/sitemap.xml`, typecheck, then build for production |
-| `npm run preview` | Preview the production build locally |
-| `npm run lint` | Run oxlint |
-| `npm run typecheck` | Run `tsc -b` (no emit) |
-| `npm run test` | Run unit/integration tests (Vitest) |
-| `npm run test:watch` | Vitest in watch mode |
-| `npm run test:e2e` | Run Playwright E2E flows (auto-starts the dev server) |
-| `npm run generate:sitemap` | Regenerate `public/sitemap.xml` from live product/category data |
+  npm run lint                      Run the configured linter
 
-Before shipping any change, run: `npm run lint && npm run typecheck && npm run test && npm run build` (and `npm run test:e2e` if you touched a user flow).
+  npm run typecheck                 Run the TypeScript project build
+check
 
-## Environment variables
+  npm run test                      Run unit and integration tests
 
-See `.env.example` for the authoritative list — every variable there is actually read somewhere in the code; nothing is aspirational.
+  npm run test:watch                Run Vitest in watch mode
 
-| Variable | Exposed to browser? | Used by | Notes |
-| --- | --- | --- | --- |
-| `VITE_WHATSAPP_NUMBER` | Yes | `src/config/site.ts` | Digits only (country code + number, no `+` or spaces needed — it's stripped anyway) |
-| `VITE_CLOUDINARY_CLOUD_NAME` | Yes | `src/config/site.ts`, upload flow | Cloud names aren't secret |
-| `VITE_SITE_URL` | Yes | SEO tags, sitemap generator | Canonical URL base, e.g. `https://ayum.com` |
-| `VITE_ANALYTICS_ID` | Yes | `src/config/site.ts` | Not wired to a specific provider yet — see [Known limitations](#known-limitations-by-design-for-v1) |
-| `VITE_INSTAGRAM_URL` | Yes | Footer, homepage | Omit and the Instagram links simply don't render (no invented links) |
-| `VITE_SUPPORT_EMAIL` | Yes | Footer, Contact page | Omit and the email link simply doesn't render |
-| `VITE_SENTRY_DSN` | Yes | `src/services/monitoring/sentry.ts` | DSNs aren't secret. Omit and Sentry never initializes |
-| `CLOUDINARY_API_KEY` | **No** | `api/upload-signature.ts` | Server-only |
-| `CLOUDINARY_API_SECRET` | **No** | `api/upload-signature.ts` | Server-only — signs uploads, never leaves the function |
-| `SITE_ORIGIN` | **No** | `api/upload-signature.ts` | Your production origin, for the CORS allowlist |
+  npm run test:e2e                  Run Playwright end-to-end tests
+npm run generate:sitemap          Regenerate public/sitemap.xml
+Before deployment, run:
+npm run typecheck
+npm run build
+The legacy apparel-focused tests are being migrated to the hardware
+catalogue. Do not treat those old product-flow assertions as validation
+of the current hardware enquiry flow until the tests have been updated.
+Environment variables
+Check .env.example for the project's current environment-variable
+list. The following variables are relevant to the current site
+configuration and integrations:
+  Variable                                    Client-visible? Purpose
+  VITE_WHATSAPP_NUMBER                                  Yes WhatsApp number,
+digits only including
+country code
 
-**Rule of thumb:** anything prefixed `VITE_` ends up in the browser bundle — never put a real secret there. The two Cloudinary variables *without* the prefix are the only ones the upload-signing function reads server-side.
+  VITE_SUPPORT_EMAIL                                    Yes Support email shown
+by the site when
+configured
 
-## Folder structure
+  VITE_INSTAGRAM_URL                                    Yes Instagram profile URL
+when configured
 
-```
-ayum-store/
-├── api/
-│   └── upload-signature.ts       # Vercel serverless fn — signs Cloudinary uploads, secret never leaves here
+  VITE_SITE_URL                                         Yes Canonical site URL
+used for SEO and
+sitemap generation
+
+  VITE_CLOUDINARY_CLOUD_NAME                            Yes Cloudinary cloud name
+
+  VITE_ANALYTICS_ID                                     Yes Analytics
+configuration, if
+enabled
+
+  VITE_SENTRY_DSN                                       Yes Sentry client DSN, if
+enabled
+
+  CLOUDINARY_API_KEY                                     No Server-side
+Cloudinary upload
+signing
+
+  CLOUDINARY_API_SECRET                                  No Server-side
+Cloudinary upload
+signing secret
+SITE_ORIGIN                                            No Allowed production
+origin for the
+upload-signing
+endpoint
+Only add variables that are actually used by the project. Confirm the
+exact names in .env.example and the source before configuring Vercel.
+
+Security: Variables prefixed with VITE_ are bundled into the
+browser and must never contain private credentials. Keep Cloudinary
+secrets server-side and never commit .env files.
+Project structure
+mechanical-hardware-workshop/
+├── api/                       # Vercel serverless endpoints, if configured
 ├── public/
+│   ├── assets/
+│   │   └── brand/              # Workshop logo, favicon and product imagery
 │   ├── robots.txt
-│   ├── sitemap.xml               # generated by scripts/generate-sitemap.ts on every build
-│   └── assets/                   # see "Assets" section below
+│   └── sitemap.xml             # Generated during the production build
 ├── scripts/
-│   ├── generate-sitemap.ts       # reads live product/category data, writes public/sitemap.xml
-│   ├── process-real-assets.mjs   # optimizes the real photos/logo/favicon from src/assets into public/assets
-│   ├── render-brand-assets.mjs   # generates seo/og-image.jpg from code (the one asset with no "real" version)
-│   ├── render-product-cards.mjs  # generates product-card art from live product data
-│   └── render-custom-mockups.mjs # generates the garment mockup templates
+│   └── generate-sitemap.ts
 ├── src/
-│   ├── assets/                   # raw, full-resolution originals behind public/assets/ (tracked in git —
-│   │                              # see process-real-assets.mjs for how they're optimized)
-│   ├── App.tsx                   # route table
-│   ├── main.tsx                  # app entry: providers, error boundary, Sentry init
-│   ├── index.css                 # Tailwind import + base layer (fonts, focus states)
-│   ├── styles/tokens.css         # design tokens as CSS vars, mapped into Tailwind's @theme
-│   │
 │   ├── components/
-│   │   ├── common/                # Button, Container, Image, Modal, Skeleton, SeoHead, StructuredData, ErrorBoundary
-│   │   ├── layout/                # Navbar, MobileMenu, Footer, SiteLayout, Logo
-│   │   ├── product/                # ProductCard, ImageGallery, VariantSelector, QuantitySelector
-│   │   ├── cart/                   # WhatsAppFallbackModal
-│   │   ├── custom-design/          # FileUploader, CopyrightConfirmation
-│   │   ├── mockup/                 # MockupPreview (template-based design-on-product preview)
-│   │   └── trust/                  # TrustBadge, FAQAccordion, ProductTrustInfo, SupportCTA
-│   │
-│   ├── pages/                     # one folder per route — Home, Shop, Product, CustomDesign, Cart,
-│   │                               # About, Services, Contact, FAQ, Policies (7 policy pages), NotFound
-│   │
-│   ├── data/                      # static "database": products.ts, categories.ts, faq.ts, policies.ts
+│   │   ├── cart/
+│   │   ├── common/
+│   │   ├── custom-design/       # Custom component enquiry and file upload UI
+│   │   ├── layout/
+│   │   ├── product/
+│   │   └── trust/
+│   ├── config/
+│   │   └── site.ts             # Central brand and environment configuration
+│   ├── context/
+│   │   └── CartContext.tsx
+│   ├── data/
+│   │   ├── categories.ts
+│   │   ├── faq.ts
+│   │   ├── policies.ts
+│   │   └── products.ts         # Static product catalogue
+│   ├── hooks/
+│   ├── pages/
 │   ├── services/
-│   │   ├── whatsapp/              # generateWhatsAppOrderUrl.ts — the ONLY place that builds wa.me URLs
-│   │   ├── cloudinary/            # upload.ts — client side of the signed-upload flow
-│   │   ├── analytics/             # track.ts — single typed event dispatcher
-│   │   └── monitoring/            # sentry.ts — no-op unless VITE_SENTRY_DSN is set
-│   │
-│   ├── context/CartContext.tsx    # cart state + localStorage persistence
-│   ├── hooks/                     # useFileUpload, useWhatsAppOrder, usePageViewTracking
-│   ├── utils/                     # cn, money, id, fileValidation, variantValidation
-│   ├── types/                     # Product, CartItem, CustomDesign, OrderDraft
-│   ├── config/site.ts             # all env-var reads happen here, nowhere else
-│   └── vite-env.d.ts              # typed import.meta.env
-│
+│   │   ├── analytics/
+│   │   ├── cloudinary/
+│   │   └── whatsapp/
+│   ├── styles/
+│   ├── types/
+│   └── utils/
 ├── tests/
-│   ├── unit/                      # cart math, id generation, file validation, variant validation, WhatsApp URL, product data
-│   ├── integration/                # cart localStorage persistence across remounts
-│   └── e2e/                        # Playwright: main purchase flow, custom-design flow, invalid-file rejection
-│
 ├── .env.example
-├── vercel.json                    # security headers, CSP, SPA rewrites, asset caching
-├── playwright.config.ts
+├── index.html
+├── package.json
+├── vercel.json
 └── vite.config.ts
-```
+Some directories may contain additional files. Use the current
+repository as the source of truth.
+Product categories
+The catalogue is organized into these categories:
+1. Bearings
+2. Electric Motors
+3. Gearboxes
+4. Pumps
+5. Shafts
+6. Couplings
+7. Belts & Pulleys
+8. Fasteners
+9. Industrial Spare Parts
+10. Custom Components
+Category definitions and URL slugs are maintained in
+src/data/categories.ts.
+Product catalogue
+Products are maintained in src/data/products.ts. The catalogue is
+currently static; there is no production product database.
 
-## Assets
+The first demonstration product is:
 
-```
-public/assets/
-├── brand/        # logo-full.png, mark.png, favicon-{32,180,512}.png — real, from src/assets/Logo.png + Favicon.png
-├── hero/         # hero-desktop.jpg, hero-mobile.jpg — real photography
-├── about/        # about-ayum.jpg, quality-check.jpg, shipping.jpg — real photography
-├── services/     # services-banner.jpg + one image per service card — real photography
-├── packaging/    # 3 packaging/fulfillment shots — real photography
-├── products/     # tshirts/ oversized/ hoodies/ sweatshirts/ caps/ mugs/ — code-generated card art (placeholder)
-├── custom/       # tshirt-front.png, tshirt-back.png, hoodie-front.png (code-generated garment mockup
-│                 # templates) + custom-design-banner.jpg (real photography)
-├── seo/          # og-image.jpg — code-generated, composites the real logo mark
-└── portfolio/    # empty — see note below
-```
+  Field              Value
+  Product            Deep Groove Ball Bearing 6205
+Product ID / SKU   HW-BR001
+Category           Bearings
+Model              6205
+Price              Request a Quote
+Image              /assets/brand/hw-6205-ball-bearing.png
 
-Two different pipelines feed this folder:
+Only add technical specifications that have been verified. Leave price
+undefined when the product requires a quotation; the interface will
+display Request a Quote.
 
-1. **Real photography/logo/favicon** — AI-generated externally, saved into `src/assets/` (tracked in git — full-resolution originals), then optimized into `public/assets/` by `scripts/process-real-assets.mjs` (resize, compress, and for the logo: crop the standalone mark from the full lockup). Re-run it any time you add or replace a file in `src/assets/`:
+Example product structure:
+{
+  id: 'HW-BR001',
+  slug: 'deep-groove-ball-bearing-6205',
+  name: 'Deep Groove Ball Bearing 6205',
+  category: 'bearing',
+  description: 'Contact the workshop for availability, verified specifications and pricing.',
+  currency: 'INR',
+  images: ['/assets/brand/hw-6205-ball-bearing.png'],
+  sku: 'HW-BR001',
+  technicalSpecifications: {
+    'Bearing Type': 'Deep Groove Ball Bearing',
+    Model: '6205',
+  },
+  available: true,
+  featured: true,
+}
+The available field controls whether the product can be enquired about
+in the UI. It should reflect confirmed availability; it is not an
+inventory-management system.
+Main routes
+  Path                      Page
+  /                       Homepage
+/shop                   Product catalogue
+/shop/:category         Catalogue filtered by category
+/product/:slug          Product details
+/custom                 Custom component enquiry
+/cart                   Enquiry cart
+/about                  About the workshop
+/services               Workshop services
+/contact                Contact information
+/faq                    Frequently asked questions
+/privacy                Privacy policy
+/terms                  Terms of service
+/shipping               Shipping policy
+/returns                Returns policy
+/refunds                Refunds policy
+/cancellation           Cancellation policy
+/custom-design-policy   Custom component / submitted-file policy
+*                       Not-found page
+Enquiry workflow
+The website supports an enquiry workflow rather than an automatic
+checkout:
+1. A visitor browses the catalogue and opens a product.
+2. The visitor chooses a quantity and enters any requested
+   specifications.
+3. The visitor adds the item to the enquiry cart or starts a direct
+   WhatsApp enquiry.
+4. The site prepares a message containing the selected product and
+   requirements.
+5. The workshop confirms availability, technical details, final price,
+   and delivery arrangements directly with the customer.
+A cart submission or WhatsApp message is an enquiry request, not an
+order confirmation. Do not describe payment as being collected
+automatically unless a payment integration is implemented and verified.
+Custom component enquiries
+The custom component page is intended for visitors who need a
+non-catalogue or specially manufactured component. It can collect
+information such as component name, material, dimensions, tolerance,
+application, quantity, additional requirements, and an uploaded drawing
+where upload integration is configured.
 
-   ```bash
-   node scripts/process-real-assets.mjs
-   ```
+Do not claim a manufacturing process, material capability, tolerance
+capability, or production lead time unless the workshop has confirmed
+it.
+Brand and design configuration
+The central brand configuration is in:
+src/config/site.ts
+The visual design tokens are in:
+src/styles/tokens.css
+Update the central configuration and tokens rather than scattering brand
+names, contact details, or design values throughout components.
 
-2. **Code-generated placeholders** — `products/`, `custom/{tshirt,hoodie}-front.png`, and `seo/og-image.jpg` are composed from SVG/HTML using the site's real design tokens and rendered with Playwright, since product photography and garment mockup templates haven't been shot yet:
-
-   ```bash
-   node scripts/render-brand-assets.mjs     # seo/og-image.jpg only
-   node scripts/render-product-cards.mjs    # one card image per product variant
-   node scripts/render-custom-mockups.mjs   # garment mockup templates
-   ```
-
-**Important:** none of the scripts in pipeline 2 touch a file that pipeline 1 has since made real (hero, about, services, packaging, brand, or the custom-design banner) — each has an explicit comment marking that boundary. If you replace another placeholder with a real photo, add its filename to `JOBS` in `process-real-assets.mjs` and remove the matching job from whichever `render-*.mjs` script used to generate it, or a future re-run will silently overwrite the real file.
-
-`portfolio/` is scaffolded but intentionally empty — it needs actual completed client work, which can't be generated. Nothing in the app currently reads from it.
-
-## Routes
-
-| Path | Page |
-| --- | --- |
-| `/` | Home |
-| `/shop`, `/shop/:category` | Product grid, optionally filtered |
-| `/product/:slug` | Product detail |
-| `/custom` | Upload your own design → preview → order |
-| `/cart` | Review cart → continue to WhatsApp |
-| `/about`, `/services`, `/contact`, `/faq` | Trust/marketing pages |
-| `/privacy`, `/terms`, `/shipping`, `/returns`, `/refunds`, `/cancellation`, `/custom-design-policy` | Policy pages (real content in `src/data/policies.ts`) |
-| `*` | 404 |
-
-`/cart` isn't in the original spec's route list but is needed for the order-review step before WhatsApp — added pragmatically.
-
-## Design system
-
-Tokens live in `src/styles/tokens.css` as CSS variables, then get mapped into Tailwind's `@theme` block so components use them as ordinary utility classes (`bg-brand-primary`, `text-muted`, `rounded-card`, `shadow-modal`, …) instead of hard-coded hex values. **Never hard-code a hex color or one-off font-family in a component** — add/adjust a token instead.
-
-| Token | Hex | Role |
-| --- | --- | --- |
-| `--color-brand-primary` (Crimson Depth) | `#710014` | Primary CTA, brand accent |
-| `--color-brand-secondary` (Warm Sand) | `#B38F6F` | Secondary accent |
-| `--color-surface` (Soft Pearl) | `#F2F1ED` | Main light background |
-| `--color-ink` (Obsidian Black) | `#161616` | Main text, dark sections |
-
-Typography: **Playfair Display** for headings/display (`font-display`), **Manrope** for everything else (UI default). Spacing, radius, shadow, and motion scales are all tokenized the same way — see the file for the full list.
-
-## How ordering actually works
-
-There is no payment gateway and no order database in V1. The flow is:
-
-1. Customer picks a product (or uploads a custom design), selects variants, and either adds to cart or orders directly.
-2. `src/services/whatsapp/generateWhatsAppOrderUrl.ts` builds a human-readable order message (product, variant, quantity, price, custom-design ID if any) behind one non-sensitive reference like `AY-REQ-8F29A` — no name/phone/address is ever embedded in it.
-3. That opens a `wa.me` deep link. If the browser blocks the popup, `WhatsAppFallbackModal` shows the same message with a copy-to-clipboard button, plus a direct "Contact AYUM" link — the customer is never left stuck.
-4. AYUM confirms availability, final price, and delivery **on WhatsApp**, then collects payment and forwards the order to Qikink for printing/shipping — all manually, by design, for V1.
-
-The website intentionally never says "Order confirmed" — only "order request" — because no confirmed order exists until a human at AYUM says so.
-
-## Testing
-
-- **Unit** (`tests/unit/`): cart math, order/design ID generation, WhatsApp message building, file-upload validation (including magic-byte checks so a renamed `.exe` can't pass as a `.png`), variant-selection validation, product-data integrity.
-- **Integration** (`tests/integration/`): cart survives a full provider unmount/remount via `localStorage`, and recovers gracefully from corrupted storage.
-- **E2E** (`tests/e2e/`, Playwright): the full main purchase flow (home → shop → product → variant → cart → WhatsApp popup, asserting the message contents) and the full custom-design flow (upload → mocked Cloudinary round-trip → product/variant → copyright confirmation → WhatsApp), plus an invalid-file-type rejection test. Network calls to `/api/upload-signature` and Cloudinary are mocked with `page.route` so the suite runs fully offline and deterministically.
-
-Run `npm run test` for unit/integration, `npm run test:e2e` for E2E (it starts its own dev server).
-
-## Deployment (Vercel)
-
-1. Push this repo to GitHub, import it into Vercel.
-2. Set the environment variables from `.env.example` in the Vercel project settings (production + preview as needed).
-3. `vercel.json` already configures: SPA rewrites (so client-side routes don't 404 on refresh), security headers (HSTS, CSP, X-Frame-Options, Permissions-Policy, X-Content-Type-Options), and long-lived caching for hashed `/assets/*` files.
-4. `api/upload-signature.ts` deploys automatically as a serverless function — no extra config needed.
-5. Point your domain at the Vercel project once DNS is ready.
-
-Nothing here has been deployed by this session — it needs a real Cloudinary account, WhatsApp Business number, and domain, none of which an agent can create on your behalf.
-
-## Known limitations (by design, for V1)
-
-- No customer accounts, authentication, or online payment gateway.
-- No production database — the catalog is `src/data/products.ts`; an "order" is a WhatsApp message.
-- Product photography is code-generated card art (`public/assets/products/`), not real photos — see [Assets](#assets). Swap for real photography/Cloudinary URLs before launch.
-- `services/`, `portfolio/`, `about/`, and `packaging/` under `public/assets/` are empty on purpose — they need real photography or completed work, not something that can be fabricated.
-- Analytics events (`src/services/analytics/track.ts`) are real and wired into every user action, but only `console.info` in dev — no provider (GA4, Plausible, etc.) has been chosen yet.
-- Upload rate limiting (`api/upload-signature.ts`) is a best-effort in-memory counter per serverless instance. It resets on cold start and doesn't coordinate across instances — a first deterrent, not a hard guarantee. Move to Vercel KV/Upstash if abuse becomes real.
-- `npm audit` reports vulnerabilities only inside `@vercel/node`'s dev-only transitive tooling (used solely to type the serverless function locally, never shipped). `npm audit --omit=dev` is clean.
-
-## Architecture notes for whoever builds V2
-
-Service boundaries were kept deliberately clean so a real backend can slot in without a frontend rewrite:
-
-- Swap `src/data/products.ts`'s exports for API calls — nothing else should need to change.
-- The WhatsApp message builder, cart context, and upload service are all single-purpose modules with one job each; replace what's inside, keep the function signatures.
-- The planned V2 shape (FastAPI + PostgreSQL + Razorpay + automated Qikink fulfillment) is documented in `AYUM-IMPLEMENTATION.md` §71–77 and §93 — read that before starting V2 work.
+The current temporary brand name is Mechanical Hardware Workshop.
+Replace it with the final registered or approved business name when
+confirmed.
+Assets
+Static public assets are served from the public/ directory and
+referenced with root-relative paths. For example:
+public/assets/brand/hw-6205-ball-bearing.png
+is referenced in the application as:
+/assets/brand/hw-6205-ball-bearing.png
+Keep product photographs, workshop branding, favicon files, and social
+preview images relevant to the hardware business. Remove or replace
+remaining apparel, garment, and AYUM-specific assets only after checking
+that no current page references them.
+Sitemap and SEO
+The sitemap is generated by:
+npm run generate:sitemap
+The production build runs sitemap generation before TypeScript and Vite
+build steps. Set VITE_SITE_URL to the actual deployed canonical URL in
+the Vercel environment. Review public/sitemap.xml after the first
+production build to ensure it no longer contains the old AYUM domain or
+apparel product URLs.
+Deployment to Vercel
+1. Push this project to its own GitHub repository, separate from the
+   original AYUM repository.
+2. Import the new repository into Vercel.
+3. Use the following build settings:
+     Setting            Value
+     Framework preset   Vite
+   Root directory     ./
+   Install command    npm install
+   Build command      npm run build
+   Output directory   dist
+4. Add the required environment variables in Vercel Project Settings.
+   Keep server-only credentials out of VITE_ variables.
+5. Deploy and test the homepage, category pages, product detail page,
+   cart, WhatsApp link, custom component enquiry, and mobile layout.
+6. Set VITE_SITE_URL to the final production URL and redeploy if it
+   changes.
+Review vercel.json and the serverless upload endpoint before
+deployment to confirm that rewrites, headers, and upload configuration
+match the current application.
+Current limitations and follow-up work
+- The product catalogue is static and maintained in source code.
+- There is no customer account system or production product database.
+- There is no integrated online payment or automated order fulfilment.
+- WhatsApp is the manual customer communication and quotation channel.
+- Product prices and most technical specifications must be supplied
+  and verified by the workshop.
+- Cloudinary upload functionality requires valid server-side
+  credentials and correct production-origin configuration.
+- Legacy AYUM apparel tests need to be updated to test the current
+  hardware product and custom component enquiry journeys.
+- Replace any remaining AYUM-specific copy, links, metadata, assets,
+  and sitemap entries before treating the site as fully rebranded.
+Future development
+Possible future enhancements include a product-management backend,
+inventory tracking, customer accounts, payment integration, quotation
+management, and automated order processing. These are future
+possibilities, not features currently provided by this V1 website.
