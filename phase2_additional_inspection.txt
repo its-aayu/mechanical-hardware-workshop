@@ -1,0 +1,160 @@
+PHASE 2 - ADDITIONAL FILES
+
+
+==================================================
+FILE: src/services/whatsapp/generateWhatsAppOrderUrl.ts
+==================================================
+import type { CartItem } from '@/types';
+import { siteConfig } from '@/config/site';
+import { formatPrice } from '@/utils/money';
+
+export type OrderDraft = {
+  requestId: string;
+  items: CartItem[];
+  subtotal: number;
+};
+
+function buildWhatsAppUrl(message: string): string {
+  const number = siteConfig.contact.whatsappNumber;
+  const encoded = encodeURIComponent(message);
+  return number ? `https://wa.me/${number}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+}
+
+function formatItemBlock(item: CartItem): string {
+  const lines = [`${item.productId} — ${item.name}`];
+  if (item.size) lines.push(`Size: ${item.size}`);
+  if (item.color) lines.push(`Colour: ${item.color}`);
+  lines.push(`Quantity: ${item.quantity}`);
+  lines.push(`Website Price: ${formatPrice(item.price * item.quantity)}`);
+  if (item.customDesignId) {
+    lines.push('Custom Design: Yes');
+    lines.push(`Custom Design ID: ${item.customDesignId}`);
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Builds the human-readable WhatsApp interest message. Centralized so no component constructs
+ * this string itself. V1 is pre-order only — every product is a limited run of 50 pieces, and
+ * nothing here is a confirmed order until AYUM replies on WhatsApp.
+ */
+export function buildOrderMessage(order: OrderDraft): string {
+  const itemBlocks = order.items.map(formatItemBlock).join('\n\n');
+
+  return [
+    'Hello AYUM!',
+    '',
+    "I'm interested in the following limited-edition piece(s) — only 50 of each are being made.",
+    '',
+    `Reference: ${order.requestId}`,
+    '',
+    itemBlocks,
+    '',
+    `Estimated Total: ${formatPrice(order.subtotal)}`,
+    '',
+    "Please let me know about availability and how I can secure this before it's confirmed.",
+  ].join('\n');
+}
+
+export function generateWhatsAppOrderUrl(order: OrderDraft): string {
+  return buildWhatsAppUrl(buildOrderMessage(order));
+}
+
+export function generateServiceInquiryUrl(serviceName?: string): string {
+  const message = serviceName
+    ? `Hello AYUM! I'd like to discuss ${serviceName} for my project.`
+    : "Hello AYUM! I'd like to discuss a project with your creative studio.";
+  return buildWhatsAppUrl(message);
+}
+
+export function generateGeneralContactUrl(): string {
+  return buildWhatsAppUrl('Hello AYUM! I have a question.');
+}
+
+export function generateCustomDesignInterestUrl(): string {
+  return buildWhatsAppUrl("Hello AYUM! Create Your Own looks great — please notify me when it's live.");
+}
+
+
+==================================================
+FILE: src/types/order.ts
+==================================================
+import type { CartItem } from './cart';
+
+export type OrderDraft = {
+  requestId: string;
+  items: CartItem[];
+  subtotal: number;
+  createdAt: string;
+};
+
+
+==================================================
+FILE: src/components/trust/ProductTrustInfo.tsx
+==================================================
+import { Truck, RotateCcw, ShieldCheck } from 'lucide-react';
+import { TrustBadge } from './TrustBadge';
+
+export function ShippingInfo({ deliveryEstimate }: { deliveryEstimate?: string }) {
+  return (
+    <TrustBadge
+      icon={Truck}
+      label="Delivery"
+      description={deliveryEstimate ? `Estimated ${deliveryEstimate}` : 'Estimated 5–8 business days'}
+    />
+  );
+}
+
+export function ReturnInfo() {
+  return (
+    <TrustBadge
+      icon={RotateCcw}
+      label="Returns & exchanges"
+      description="Standard products are eligible under our Returns policy."
+    />
+  );
+}
+
+export function QualityNote() {
+  return (
+    <TrustBadge
+      icon={ShieldCheck}
+      label="Quality checked"
+      description="Every order is reviewed before it goes to print."
+    />
+  );
+}
+
+
+==================================================
+FILE: src/utils/variantValidation.ts
+==================================================
+export type VariantValidationInput = {
+  sizes?: string[];
+  colors?: { name: string }[];
+  selectedSize: string | null;
+  selectedColor: string | null;
+};
+
+export type VariantValidationResult = {
+  valid: boolean;
+  sizeError?: string;
+  colorError?: string;
+};
+
+/** Centralizes the "size must be selected if the product has sizes" rule from AYUM-IMPLEMENTATION.md §18. */
+export function validateVariantSelection(input: VariantValidationInput): VariantValidationResult {
+  const result: VariantValidationResult = { valid: true };
+
+  if (input.sizes && input.sizes.length > 0 && !input.selectedSize) {
+    result.sizeError = 'Please select a size.';
+    result.valid = false;
+  }
+
+  if (input.colors && input.colors.length > 0 && !input.selectedColor) {
+    result.colorError = 'Please select a colour.';
+    result.valid = false;
+  }
+
+  return result;
+}
